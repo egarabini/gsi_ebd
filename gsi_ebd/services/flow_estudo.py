@@ -13,7 +13,7 @@ from gsi_ebd.models import (
     Role,
     User,
 )
-from gsi_ebd.services.erros_fluxo import FluxoBloqueado
+from gsi_ebd.services.erros_fluxo import FluxoBloqueado, HashEsperadoAusente
 from gsi_ebd.services.flow import _hash_json, _normalizar, hash_canonico, exigir_papel
 
 
@@ -173,9 +173,11 @@ def criar(sessao: Session, obra: Obra, admin: User, titulo: str, descricao: str,
 
 
 def _conferir_visto(sessao, versao, hash_esperado):
+    if not (hash_esperado or "").strip():
+        raise HashEsperadoAusente("Hash esperado obrigatorio - reabra o estudo")
     capitulos = _trabalho(sessao, versao.estudo_id)
     atual = _hash_capitulos(capitulos)
-    if hash_esperado and atual != hash_esperado:
+    if atual != hash_esperado:
         raise FluxoBloqueado("O conteudo mudou desde que voce abriu")
     return capitulos, atual
 

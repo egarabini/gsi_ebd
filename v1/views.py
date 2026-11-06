@@ -185,7 +185,10 @@ def trabalho_estudo(session, estudo):
 
 
 def contexto_estudo(session, estudo):
-    versao = flow_estudo.versao_corrente(session, estudo)
+    try:
+        versao = flow_estudo.versao_corrente(session, estudo)
+    except FluxoBloqueado as exc:
+        raise HTTPException(404, str(exc)) from exc
     caps = trabalho_estudo(session, estudo)
     publicado = flow_estudo.versao_liberada(session, estudo)
     pub_caps = (

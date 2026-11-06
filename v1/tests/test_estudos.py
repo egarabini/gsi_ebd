@@ -216,6 +216,69 @@ def test_n_imutavel_ciclo_cria_n_mais_1(sistema):
         assert nova.numero == 2 and nova.status == "em_revisao"
 
 
+def test_estudo_sem_versao_400_ou_404_lista_200(sistema):
+    """O seed_homolog_estudo.py:91 cria o Estudo sem o EstudoVersao (ressalva 1 do EVAL)."""
+    client = sistema["client"]
+    with Session(sistema["engine"]) as session:
+        estudo = Estudo(
+            obra_id=sistema["obra_id"],
+            titulo="Estudo sem versao",
+            descricao="",
+            status="rascunho",
+            created_at=datetime.now(timezone.utc),
+        )
+        session.add(estudo)
+        session.commit()
+        estudo_id = estudo.id
+    token = entrar(client, Role.ADMIN)
+    detalhe = client.get(f"/admin/estudos/{estudo_id}", follow_redirects=False)
+    assert detalhe.status_code in (400, 404), detalhe.text
+    lista = client.get("/admin/estudos", follow_redirects=False)
+    assert lista.status_code == 200, lista.text
+    client.post("/logout", data={"csrf_token": token})
+    entrar(client, Role.REVISOR)
+    detalhe_revisor = client.get(f"/revisor/avaliacoes/{estudo_id}", follow_redirects=False)
+    assert detalhe_revisor.status_code in (400, 404), detalhe_revisor.text
+
+
+def test_revisar_sem_hash_esperado_400(sistema):
+    """O flow_estudo.py:178 pulava a checagem com o fingerprint vazio (ressalva 2 do EVAL)."""
+    estudo_id, token = criar_estudo(sistema)
+    client = sistema["client"]
+    with Session(sistema["engine"]) as session:
+        versao = session.exec(select(EstudoVersao).where(EstudoVersao.estudo_id == estudo_id)).one()
+        versao_id = versao.id
+    client.post("/logout", data={"csrf_token": token})
+    token = entrar(client, Role.REVISOR)
+    sem_hash = client.post(
+        f"/revisor/avaliacoes/{estudo_id}/revisar",
+        data=dados_estudo(sistema, token, hash_esperado="", versao_id=str(versao_id)),
+        follow_redirects=False,
+    )
+    assert sem_hash.status_code == 400, sem_hash.text
+    with Session(sistema["engine"]) as session:
+        assert session.get(EstudoVersao, versao_id).status == "em_revisao"
+
+
+def test_revisar_com_hash_errado_409_ou_400(sistema):
+    """A checagem do hash nao pode ser vacuosa: tem de falhar com o hash errado."""
+    estudo_id, token = criar_estudo(sistema)
+    client = sistema["client"]
+    with Session(sistema["engine"]) as session:
+        versao = session.exec(select(EstudoVersao).where(EstudoVersao.estudo_id == estudo_id)).one()
+        versao_id = versao.id
+    client.post("/logout", data={"csrf_token": token})
+    token = entrar(client, Role.REVISOR)
+    hash_errado = client.post(
+        f"/revisor/avaliacoes/{estudo_id}/revisar",
+        data=dados_estudo(sistema, token, hash_esperado="hash-desatualizado", versao_id=str(versao_id)),
+        follow_redirects=False,
+    )
+    assert hash_errado.status_code in (400, 409), hash_errado.text
+    with Session(sistema["engine"]) as session:
+        assert session.get(EstudoVersao, versao_id).status == "em_revisao"
+
+
 @pytest.mark.parametrize(
     "texto,equivalente",
     [("A\nB\nC", "A\r\nB\rC"), ("Caf\u00e9", "Cafe\u0301")],

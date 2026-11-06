@@ -5,7 +5,7 @@ from sqlmodel import select
 
 from gsi_ebd.models import Estudo, EstudoVersao, User
 from gsi_ebd.services import flow_estudo
-from gsi_ebd.services.erros_fluxo import FluxoBloqueado
+from gsi_ebd.services.erros_fluxo import FluxoBloqueado, HashEsperadoAusente
 from v1.auth import exigir, verificar_csrf, verificar_h14
 from v1.db import sessao
 from v1.views import contexto_estudo, obter_estudo, render
@@ -53,6 +53,11 @@ async def executar(request, estudo_id, session, usuario, acao):
         elif acao == "recusar":
             flow_estudo.recusar(session, versao, parecer, usuario, esperado)
         session.commit()
+    except HashEsperadoAusente as exc:
+        session.rollback()
+        ctx = contexto_estudo(session, estudo)
+        ctx.update({"titulo": estudo.titulo, "erro": str(exc)})
+        return render(request, "revisor/avaliacoes_detalhe.html", ctx, status_code=400)
     except FluxoBloqueado as exc:
         session.rollback()
         ctx = contexto_estudo(session, estudo)
