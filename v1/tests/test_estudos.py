@@ -241,6 +241,38 @@ def test_estudo_sem_versao_400_ou_404_lista_200(sistema):
     assert detalhe_revisor.status_code in (400, 404), detalhe_revisor.text
 
 
+@pytest.mark.parametrize(
+    "papel,rota,acao",
+    [
+        (Role.ADMIN, "/admin/estudos", "liberar"),
+        (Role.ADMIN, "/admin/estudos", "alterar"),
+        (Role.ADMIN, "/admin/estudos", "reenviar"),
+        (Role.REVISOR, "/revisor/avaliacoes", "revisar"),
+        (Role.REVISOR, "/revisor/avaliacoes", "recusar"),
+    ],
+)
+def test_post_estudo_sem_versao_404(sistema, papel, rota, acao):
+    """O POST direto num Estudo sem EstudoVersao dava 500; o GET ja dava 404."""
+    client = sistema["client"]
+    with Session(sistema["engine"]) as session:
+        estudo = Estudo(obra_id=sistema["obra_id"], titulo="Estudo sem versao", status="rascunho")
+        session.add(estudo)
+        session.commit()
+        estudo_id = estudo.id
+    token = entrar(client, papel)
+    resposta = client.post(
+        f"{rota}/{estudo_id}/{acao}",
+        data=dados_estudo(sistema, token, hash_esperado="qualquer"),
+        follow_redirects=False,
+    )
+    assert resposta.status_code == 404, resposta.text
+    assert "Versao do estudo inexistente" in resposta.text
+    with Session(sistema["engine"]) as session:
+        assert session.get(Estudo, estudo_id).status == "rascunho"
+        assert session.exec(select(EstudoVersao)).all() == []
+        assert session.exec(select(EstudoCapitulo)).all() == []
+
+
 def test_revisar_sem_hash_esperado_400(sistema):
     """O flow_estudo.py:178 pulava a checagem com o fingerprint vazio (ressalva 2 do EVAL)."""
     estudo_id, token = criar_estudo(sistema)
