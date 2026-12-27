@@ -14,6 +14,7 @@ from v1.views import (
     contexto_estudo,
     obter_estudo,
     render,
+    versao_corrente_estudo,
 )
 
 router = APIRouter(dependencies=[Depends(verificar_csrf), Depends(verificar_h14)])
@@ -78,7 +79,7 @@ def detalhe(request: Request, estudo_id: int, session=Depends(sessao), usuario: 
 async def executar(request, estudo_id, session, usuario, acao):
     form = await request.form()
     estudo = obter_estudo(session, estudo_id)
-    versao = flow_estudo.versao_corrente(session, estudo)
+    versao = versao_corrente_estudo(session, estudo)
     try:
         if str(form.get("versao_id", versao.id)) != str(versao.id):
             raise FluxoBloqueado("A versao mudou; abra novamente o estudo")
